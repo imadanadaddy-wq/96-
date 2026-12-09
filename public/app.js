@@ -239,7 +239,7 @@
           <span class="role-desc">조식·야식 메뉴를 신청해요</span>
         </button>
         <button class="role-card" data-role="acting">
-          <span class="role-art"><img class="role-char" src="/img/role-acting.webp" alt="" width="60" height="47" decoding="async"></span>
+          <span class="role-art"><img class="role-char" src="/img/role-acting.webp" alt="" width="62" height="56" decoding="async"></span>
           <span class="role-name">액팅</span>
           <span class="role-desc">메뉴 확인하고 받으러 가요</span>
         </button>

@@ -201,7 +201,9 @@ input, textarea { font-family: inherit; }
   -webkit-user-drag: none; user-select: none;
 }
 /* 신청자(침 흘리는 하치와레)·액팅(상자 든 치이카와)은 움직이는 이미지 자체로 동작 */
-.role-card[data-role="acting"] .role-char { width: 60px; height: 47px; }
+.role-card[data-role="acting"] .role-char { width: 62px; height: 56px; }
+.role-card[data-role="applicant"] .role-art,
+.role-card[data-role="acting"] .role-art { height: 56px; }
 
 /* 관리자 · 우사기: 가볍게 통통 */
 .role-card[data-role="admin"] .role-char { animation: usa-bounce 1.6s cubic-bezier(.3,.7,.4,1) infinite; }
@@ -2390,16 +2392,16 @@ input, textarea { font-family: inherit; }
 .meal-deco {
   position: fixed;
   right: max(10px, calc((100vw - 560px) / 2 + 10px));
-  bottom: calc(max(env(safe-area-inset-bottom), 12px) + 40px);   /* 하단 버튼 오른쪽 위에 걸터앉기 */
+  bottom: calc(max(env(safe-area-inset-bottom), 12px) + 40px);
   z-index: 5;
   pointer-events: none;
   user-select: none;
   opacity: 0; transform: translateY(8px);
   transition: opacity .35s ease, transform .35s ease;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
 }
 .meal-deco.show { opacity: 1; transform: translateY(0); }
-.meal-deco[data-kind="breakfast"] { height: 76px; width: auto; filter: none; }   /* 이불은 아래로 스르륵 사라짐 */
-.meal-deco[data-kind="late_night"] { height: 80px; width: auto; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 50px); }
-body.has-meal-deco #app { padding-bottom: 96px; }
+.meal-deco[data-kind="breakfast"] { height: 118px; width: auto; right: max(0px, calc((100vw - 560px) / 2)); bottom: 0; }   /* 이불이 화면 아래로 이어짐 */
+.meal-deco[data-kind="late_night"] { height: 100px; width: auto; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 30px); }   /* 돗자리째 버튼 위에 */
+body.has-meal-deco #app { padding-bottom: 130px; }
+body.has-meal-deco .step-action { z-index: 6; }   /* 하단 버튼은 장면보다 위 */
 
