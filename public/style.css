@@ -171,8 +171,67 @@ input, textarea { font-family: inherit; }
 .role-card.admin { grid-column: 1 / -1; border-color: var(--admin-soft); }
 .role-card.admin:hover { border-color: var(--admin); }
 .role-emoji { font-size: 36px; }
+
+/* 역할 캐릭터 */
+.role-card { position: relative; overflow: hidden; color: var(--text); padding: 18px 12px 20px; gap: 10px; }
 .role-name { font-size: 16px; font-weight: 700; color: var(--text); }
-.role-desc { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; }
+.role-desc { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; word-break: keep-all; }
+.role-art {
+  position: relative;
+  width: 100%; height: 48px;
+  display: grid; place-items: end center;
+}
+.role-art::before {               /* 캐릭터 뒤 은은한 후광 */
+  content: "";
+  position: absolute; left: 50%; bottom: 0;
+  width: 54px; height: 50px; margin-left: -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow, rgba(255,255,255,.14)) 0%, transparent 70%);
+  filter: blur(6px);
+}
+.role-card[data-role="applicant"] { --glow: rgba(140, 210, 255, .26); }
+.role-card[data-role="acting"]    { --glow: rgba(255, 215, 160, .26); }
+.role-card[data-role="admin"]     { --glow: rgba(255, 200, 220, .26); }
+.role-char {
+  position: relative; display: block;
+  width: 42px; height: 42px;
+  object-fit: contain;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45));
+  -webkit-user-drag: none; user-select: none;
+}
+/* 신청자(침 흘리는 하치와레)·액팅(상자 든 치이카와)은 움직이는 이미지 자체로 동작 */
+.role-card[data-role="acting"] .role-char { width: 60px; height: 47px; }
+
+/* 관리자 · 우사기: 가볍게 통통 */
+.role-card[data-role="admin"] .role-char { animation: usa-bounce 1.6s cubic-bezier(.3,.7,.4,1) infinite; }
+@keyframes usa-bounce {
+  0%, 100% { transform: translateY(0) scale(1.05, .95); }
+  30%      { transform: translateY(-7px) scale(.96, 1.05) rotate(-4deg); }
+  55%      { transform: translateY(0) scale(1.06, .94); }
+  70%      { transform: translateY(-3px) scale(.99, 1.01) rotate(3deg); }
+}
+
+/* 누를 때 찌그러짐 */
+.role-card:active .role-char { animation: role-squish .3s ease; }
+@keyframes role-squish {
+  0%   { transform: scale(1, 1); }
+  40%  { transform: scale(1.12, .86); }
+  100% { transform: scale(1, 1); }
+}
+
+/* 관리자 카드는 가로 배치 */
+.role-card.admin { flex-direction: row; justify-content: center; gap: 16px; padding: 12px 18px; }
+.role-card.admin .role-art { width: 52px; height: 46px; }
+.role-card.admin .role-art::before { width: 46px; height: 46px; margin-left: -23px; }
+.role-card.admin .role-char { width: 40px; height: 40px; }
+.role-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
+.role-card.admin .role-desc { text-align: left; }
+
+@media (prefers-reduced-motion: reduce) {
+  .role-char { animation: none !important; }
+}
+
 
 /* ===== Meal-type tabs ===== */
 .tabs {
@@ -2326,3 +2385,21 @@ input, textarea { font-family: inherit; }
   color: #888;
   margin-bottom: 8px;
 }
+
+/* ===== 신청 화면 우측 하단 캐릭터 ===== */
+.meal-deco {
+  position: fixed;
+  right: max(10px, calc((100vw - 560px) / 2 + 10px));
+  bottom: calc(max(env(safe-area-inset-bottom), 12px) + 40px);   /* 하단 버튼 오른쪽 위에 걸터앉기 */
+  z-index: 5;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0; transform: translateY(8px);
+  transition: opacity .35s ease, transform .35s ease;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
+}
+.meal-deco.show { opacity: 1; transform: translateY(0); }
+.meal-deco[data-kind="breakfast"] { height: 76px; width: auto; filter: none; }   /* 이불은 아래로 스르륵 사라짐 */
+.meal-deco[data-kind="late_night"] { height: 80px; width: auto; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 50px); }
+body.has-meal-deco #app { padding-bottom: 96px; }
+

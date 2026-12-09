@@ -234,20 +234,22 @@
       </div>
       <div class="role-grid">
         <button class="role-card" data-role="applicant">
-          <span class="role-emoji">🙋</span>
+          <span class="role-art"><img class="role-char" src="/img/role-applicant.webp" alt="" width="42" height="42" decoding="async"></span>
           <span class="role-name">신청자</span>
           <span class="role-desc">조식·야식 메뉴를 신청해요</span>
         </button>
         <button class="role-card" data-role="acting">
-          <span class="role-emoji">🏃</span>
+          <span class="role-art"><img class="role-char" src="/img/role-acting.webp" alt="" width="60" height="47" decoding="async"></span>
           <span class="role-name">액팅</span>
           <span class="role-desc">메뉴 확인하고 받으러 가요</span>
         </button>
         ${user.is_admin ? `
           <button class="role-card admin" data-role="admin">
-            <span class="role-emoji">🛠️</span>
-            <span class="role-name">관리자</span>
-            <span class="role-desc">메뉴 항목 추가·삭제</span>
+            <span class="role-art"><img class="role-char" src="/img/role-admin.png" alt="" width="40" height="40" decoding="async"></span>
+            <span class="role-text">
+              <span class="role-name">관리자</span>
+              <span class="role-desc">메뉴 항목 추가·삭제</span>
+            </span>
           </button>
         ` : ''}
       </div>
@@ -3663,6 +3665,25 @@
       overlay.addEventListener('click', e => { if (e.target === overlay) closeNotice(); });
     } catch(e) { /* 공지 없거나 오류 — 무시 */ }
   }
+
+  // ── 신청 화면 우측 하단 캐릭터 (조식: 일어나는 치이카와 / 야식: 자는 하치와레) ──
+  const mealDeco = document.createElement('img');
+  mealDeco.className = 'meal-deco';
+  mealDeco.alt = '';
+  mealDeco.setAttribute('aria-hidden', 'true');
+  mealDeco.decoding = 'async';
+  document.body.appendChild(mealDeco);
+  function updateMealDeco() {
+    const kind = (role === 'applicant' && (applicantStep === 'date' || applicantStep === 'menu')
+      && (draftMealType === 'breakfast' || draftMealType === 'late_night')) ? draftMealType : null;
+    if (kind && mealDeco.dataset.kind !== kind) {
+      mealDeco.src = kind === 'breakfast' ? '/img/deco-breakfast.webp' : '/img/deco-latenight.webp';
+      mealDeco.dataset.kind = kind;
+    }
+    mealDeco.classList.toggle('show', !!kind);
+    document.body.classList.toggle('has-meal-deco', !!kind);
+  }
+  new MutationObserver(updateMealDeco).observe(root, { childList: true });
 
   // Boot
   loadStored();
