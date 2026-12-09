@@ -2401,7 +2401,7 @@ input, textarea { font-family: inherit; }
 }
 .meal-deco.show { opacity: 1; transform: translateY(0); }
 .meal-deco[data-kind="breakfast"] { height: 118px; width: auto; right: max(0px, calc((100vw - 560px) / 2)); bottom: 0; }   /* 이불이 화면 아래로 이어짐 */
-.meal-deco[data-kind="late_night"] { height: 100px; width: auto; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 30px); }   /* 돗자리째 버튼 위에 */
+.meal-deco[data-kind="late_night"] { height: 128px; width: auto; bottom: calc(max(env(safe-area-inset-bottom), 12px) + 24px); }   /* 돗자리째 버튼 위에 */
 body.has-meal-deco #app { padding-bottom: 130px; }
 body.has-meal-deco .step-action { z-index: 6; }   /* 하단 버튼은 장면보다 위 */
 
