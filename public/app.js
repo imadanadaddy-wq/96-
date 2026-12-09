@@ -3673,27 +3673,25 @@
   mealDeco.setAttribute('aria-hidden', 'true');
   mealDeco.decoding = 'async';
   document.body.appendChild(mealDeco);
-  // 조식(기상)은 한 번만 재생되는 이미지라, 화면에 새로 들어올 때마다 새 주소(blob)로 처음부터 재생
-  let bfBlob = null, bfUrl = null, decoKindShown = null;
-  async function freshBreakfastSrc() {
+  // 조식·야식 장면은 한 번만 재생되는 이미지라, 화면에 새로 들어올 때마다 새 주소(blob)로 처음부터 재생
+  const DECO_SRC = { breakfast: '/img/deco-breakfast.webp', late_night: '/img/deco-latenight.webp' };
+  const decoBlob = {};
+  let decoUrl = null, decoKindShown = null;
+  async function freshDecoSrc(kind) {
     try {
-      if (!bfBlob) bfBlob = await (await fetch('/img/deco-breakfast.webp')).blob();
-      if (bfUrl) URL.revokeObjectURL(bfUrl);
-      bfUrl = URL.createObjectURL(bfBlob);
-      return bfUrl;
-    } catch (e) { return '/img/deco-breakfast.webp'; }
+      if (!decoBlob[kind]) decoBlob[kind] = await (await fetch(DECO_SRC[kind])).blob();
+      if (decoUrl) URL.revokeObjectURL(decoUrl);
+      decoUrl = URL.createObjectURL(decoBlob[kind]);
+      return decoUrl;
+    } catch (e) { return DECO_SRC[kind]; }
   }
   function updateMealDeco() {
     const kind = (role === 'applicant' && (applicantStep === 'date' || applicantStep === 'menu')
       && (draftMealType === 'breakfast' || draftMealType === 'late_night')) ? draftMealType : null;
     if (kind && kind !== decoKindShown) {          // 새로 보이기 시작할 때만
       mealDeco.dataset.kind = kind;
-      if (kind === 'breakfast') {
-        mealDeco.removeAttribute('src');
-        freshBreakfastSrc().then(u => { if (mealDeco.dataset.kind === 'breakfast') mealDeco.src = u; });
-      } else {
-        mealDeco.src = '/img/deco-latenight.webp';
-      }
+      mealDeco.removeAttribute('src');
+      freshDecoSrc(kind).then(u => { if (mealDeco.dataset.kind === kind) mealDeco.src = u; });
     }
     decoKindShown = kind;
     mealDeco.classList.toggle('show', !!kind);
