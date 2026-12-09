@@ -2405,3 +2405,17 @@ input, textarea { font-family: inherit; }
 body.has-meal-deco #app { padding-bottom: 130px; }
 body.has-meal-deco .step-action { z-index: 6; }   /* 하단 버튼은 장면보다 위 */
 
+/* ===== 메인 화면 날씨 연출 ===== */
+.wx-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 2; opacity: 0; transition: opacity .6s; }
+body.wx-on .wx-canvas { opacity: 1; }
+body.wx-on #app { position: relative; z-index: 3; }
+/* 로고 옆 작은 캐릭터 */
+.brand .wx-badge { display: inline-flex; align-items: flex-end; margin: 0 auto 0 10px; pointer-events: none; }
+.wx-mini { display: block; height: 40px; width: auto; user-select: none; -webkit-user-drag: none;
+  transform-origin: 50% 100%; animation: wx-sway 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.4)); }
+.wx-badge[data-kind="rain"] .wx-mini + .wx-mini { margin-left: -9px; }
+.wx-badge[data-kind="rain"] .wx-mini:nth-child(2) { height: 43px; position: relative; z-index: 1; }
+.wx-badge[data-kind="snow"] .wx-mini { height: 48px; animation-duration: 4.5s; }
+@keyframes wx-sway { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .wx-mini { animation: none !important; } }

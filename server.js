@@ -1481,6 +1481,46 @@ app.get('/api/admin/pickup-log/dates', (req, res) => {
   res.json(rows);
 });
 
+// --- Weather (대구 북구, Open-Meteo, 10분 캐시) ---
+const WEATHER_LAT = 35.8858;
+const WEATHER_LON = 128.5828;
+const WEATHER_TTL_MS = 10 * 60 * 1000;
+let weatherCache = null; // { at, data }
+
+async function fetchWeather() {
+  const url = 'https://api.open-meteo.com/v1/forecast'
+    + `?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}`
+    + '&current=temperature_2m,weather_code,precipitation,rain,snowfall,is_day'
+    + '&timezone=Asia%2FSeoul';
+  const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!r.ok) throw new Error('weather http ' + r.status);
+  const c = (await r.json()).current || {};
+  return {
+    place: '대구 북구',
+    code: Number(c.weather_code ?? 0),
+    temp: c.temperature_2m,
+    precip: c.precipitation ?? 0,
+    rain: c.rain ?? 0,
+    snowfall: c.snowfall ?? 0,
+    isDay: c.is_day === 1,
+    observedAt: c.time || null,
+  };
+}
+
+app.get('/api/weather', async (req, res) => {
+  const now = Date.now();
+  if (weatherCache && now - weatherCache.at < WEATHER_TTL_MS) return res.json({ ...weatherCache.data, cached: true });
+  try {
+    const data = await fetchWeather();
+    weatherCache = { at: now, data };
+    res.json({ ...data, cached: false });
+  } catch (e) {
+    console.warn('[weather] fetch failed:', e.message);
+    if (weatherCache) return res.json({ ...weatherCache.data, cached: true, stale: true });
+    res.status(503).json({ error: 'weather unavailable' });
+  }
+});
+
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 // 진단용: 현재 DB가 어디 저장되고 있는지, 오래된 데이터가 있는지 확인
