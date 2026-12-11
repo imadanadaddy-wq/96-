@@ -3637,9 +3637,9 @@
         img.src = '/img/usagi-bomb.gif';
         img.alt = '';
         img.decoding = 'async';
-        // 세 마리, 크기는 작은 / 보통 / 큰 하나씩
+        // 세 마리, 들어올 때마다 위치·크기 모두 랜덤
         const k = small ? 1 : 1.4;
-        const size = k * [60, 120, 200][i] * (0.85 + Math.random() * 0.3);
+        const size = k * (40 + Math.random() * 200);
         img.style.left = (10 + Math.random() * 80) + '%';
         img.style.top = (10 + Math.random() * 80) + '%';
         img.style.width = size + 'px';
