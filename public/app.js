@@ -3660,6 +3660,27 @@
     }
   }
   new MutationObserver(updateUsagiBomb).observe(root, { childList: true });
+  // 버튼·메뉴에 손(마우스/손가락)이 닿으면 그 위에 겹친 우사기만 투명하게 → 메뉴는 고를 수 있게
+  const USAGI_HIT = 'button, a, input, select, textarea, label, [role="button"], [data-meal], [data-id], [onclick], .card, .chip, .tab';
+  let usagiPeekTimer = null;
+  function usagiPeek(target, holdMs) {
+    if (!usagiLayer) return;
+    const el = target && target.closest ? target.closest(USAGI_HIT) : null;
+    clearTimeout(usagiPeekTimer);
+    const r = el ? el.getBoundingClientRect() : null;
+    for (const img of usagiLayer.children) {
+      let hit = false;
+      if (r) {
+        const b = img.getBoundingClientRect();
+        hit = b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+      }
+      img.classList.toggle('peek', hit);
+    }
+    if (el && holdMs) usagiPeekTimer = setTimeout(() => usagiPeek(null), holdMs);
+  }
+  document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') usagiPeek(e.target); }, true);
+  document.addEventListener('pointerdown', e => usagiPeek(e.target, e.pointerType === 'mouse' ? 0 : 2500), true);
+  document.addEventListener('focusin', e => usagiPeek(e.target, 2500), true);
 
   // Boot
   loadStored();
