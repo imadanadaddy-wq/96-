@@ -2419,3 +2419,22 @@ body.wx-on #app { position: relative; z-index: 3; }
 .wx-badge[data-kind="snow"] .wx-mini { height: 48px; animation-duration: 4.5s; }
 @keyframes wx-sway { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .wx-mini { animation: none !important; } }
+
+/* 사번 23289 전용 우사기 폭탄: 화면을 덮지만 클릭·스크롤은 아래로 그대로 통과 */
+.usagi-bomb {
+  position: fixed; inset: 0; z-index: 99999;
+  pointer-events: none; overflow: hidden;
+}
+.usagi-bomb img {
+  position: absolute; height: auto;
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+  transform: translate(-50%, -50%) rotate(var(--r));
+  animation-name: usagi-drift; animation-iteration-count: infinite;
+  animation-direction: alternate; animation-timing-function: ease-in-out;
+}
+.usagi-bomb img.flip { scale: -1 1; }
+.usagi-bomb img { transition: opacity .15s; }
+.usagi-bomb img.peek { opacity: .06; }
+@keyframes usagi-drift {
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(calc(var(--r) * -1)); }
+}

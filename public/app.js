@@ -3620,6 +3620,68 @@
     }
   }
 
+  // ── 사번 23289 전용: 화면 가득 우사기 (보기만 가리고 클릭은 그대로 통과) ──
+  const USAGI_EID = '23289';
+  let usagiLayer = null;
+  function updateUsagiBomb() {
+    const on = !!(user && String(user.employee_id).trim() === USAGI_EID);
+    if (on && !usagiLayer) {
+      usagiLayer = document.createElement('div');
+      usagiLayer.className = 'usagi-bomb';
+      usagiLayer.setAttribute('aria-hidden', 'true');
+      const small = window.innerWidth < 700;
+      const count = small ? 90 : 180;
+      for (let i = 0; i < count; i++) {
+        const img = document.createElement('img');
+        img.src = '/img/usagi-bomb.gif';
+        img.alt = '';
+        img.decoding = 'async';
+        // 크기 여러 가지: 꼬마 / 보통 / 큰 / 왕큰 섞기
+        const t = Math.random(), k = small ? 1 : 1.4;
+        const size = k * (t < 0.35 ? 28 + Math.random() * 40
+                       : t < 0.75 ? 70 + Math.random() * 60
+                       : t < 0.93 ? 140 + Math.random() * 80
+                       : 240 + Math.random() * 160);
+        img.style.left = (Math.random() * 110 - 5) + '%';
+        img.style.top = (Math.random() * 110 - 5) + '%';
+        img.style.width = size + 'px';
+        img.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg');
+        img.style.setProperty('--dx', (Math.random() * 40 - 20) + 'px');
+        img.style.setProperty('--dy', (Math.random() * 40 - 20) + 'px');
+        img.style.animationDuration = (1.5 + Math.random() * 2.5) + 's';
+        img.style.animationDelay = (-Math.random() * 4) + 's';
+        if (Math.random() < 0.5) img.classList.add('flip');
+        usagiLayer.appendChild(img);
+      }
+      document.body.appendChild(usagiLayer);
+    } else if (!on && usagiLayer) {
+      usagiLayer.remove();
+      usagiLayer = null;
+    }
+  }
+  new MutationObserver(updateUsagiBomb).observe(root, { childList: true });
+  // 버튼·메뉴에 손(마우스/손가락)이 닿으면 그 위에 겹친 우사기만 투명하게 → 메뉴는 고를 수 있게
+  const USAGI_HIT = 'button, a, input, select, textarea, label, [role="button"], [data-meal], [data-id], [onclick], .card, .chip, .tab';
+  let usagiPeekTimer = null;
+  function usagiPeek(target, holdMs) {
+    if (!usagiLayer) return;
+    const el = target && target.closest ? target.closest(USAGI_HIT) : null;
+    clearTimeout(usagiPeekTimer);
+    const r = el ? el.getBoundingClientRect() : null;
+    for (const img of usagiLayer.children) {
+      let hit = false;
+      if (r) {
+        const b = img.getBoundingClientRect();
+        hit = b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+      }
+      img.classList.toggle('peek', hit);
+    }
+    if (el && holdMs) usagiPeekTimer = setTimeout(() => usagiPeek(null), holdMs);
+  }
+  document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') usagiPeek(e.target); }, true);
+  document.addEventListener('pointerdown', e => usagiPeek(e.target, e.pointerType === 'mouse' ? 0 : 2500), true);
+  document.addEventListener('focusin', e => usagiPeek(e.target, 2500), true);
+
   // Boot
   loadStored();
   render();
