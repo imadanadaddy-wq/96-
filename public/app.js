@@ -3624,26 +3624,24 @@
   const USAGI_EID = '23289';
   let usagiLayer = null;
   function updateUsagiBomb() {
-    const on = !!(user && String(user.employee_id).trim() === USAGI_EID);
+    // 액팅 화면에서는 안 가리도록 끔
+    const on = !!(user && String(user.employee_id).trim() === USAGI_EID && role !== 'acting');
     if (on && !usagiLayer) {
       usagiLayer = document.createElement('div');
       usagiLayer.className = 'usagi-bomb';
       usagiLayer.setAttribute('aria-hidden', 'true');
       const small = window.innerWidth < 700;
-      const count = small ? 90 : 180;
+      const count = 3;
       for (let i = 0; i < count; i++) {
         const img = document.createElement('img');
         img.src = '/img/usagi-bomb.gif';
         img.alt = '';
         img.decoding = 'async';
-        // 크기 여러 가지: 꼬마 / 보통 / 큰 / 왕큰 섞기
-        const t = Math.random(), k = small ? 1 : 1.4;
-        const size = k * (t < 0.35 ? 28 + Math.random() * 40
-                       : t < 0.75 ? 70 + Math.random() * 60
-                       : t < 0.93 ? 140 + Math.random() * 80
-                       : 240 + Math.random() * 160);
-        img.style.left = (Math.random() * 110 - 5) + '%';
-        img.style.top = (Math.random() * 110 - 5) + '%';
+        // 세 마리, 크기는 작은 / 보통 / 큰 하나씩
+        const k = small ? 1 : 1.4;
+        const size = k * [60, 120, 200][i] * (0.85 + Math.random() * 0.3);
+        img.style.left = (10 + Math.random() * 80) + '%';
+        img.style.top = (10 + Math.random() * 80) + '%';
         img.style.width = size + 'px';
         img.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg');
         img.style.setProperty('--dx', (Math.random() * 40 - 20) + 'px');

@@ -2438,3 +2438,5 @@ body.wx-on #app { position: relative; z-index: 3; }
 @keyframes usagi-drift {
   to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(calc(var(--r) * -1)); }
 }
+/* 바코드가 화면에 있으면(신청자 본인 바코드 보기 등) 우사기를 숨겨 바코드를 온전히 보이게 */
+body:has(.barcode-svg) .usagi-bomb { display: none; }
