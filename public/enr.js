@@ -108,7 +108,67 @@
   }
 
   function numOk(n) { return !n || /^\d{6,9}$/.test(n); }
-  function roomOk(r) { return /^\d{3,5}$/.test(r); }
+  // 병실은 고정 (팀별, 위→아래 순서)
+  const TEAMS = [
+    ['9601', '9602', '9604', '9605', '9606'],
+    ['9607', '9608', '9609'],
+    ['9603', '9610', '9611', '9612'],
+  ];
+  const ALL_ROOMS = TEAMS.flat();
+  function roomOk(r) { return ALL_ROOMS.includes(r); }
+  function hd(a, b) {                       // 자리별로 다른 숫자 개수
+    if (!a) return 0.6;                     // 못 읽은 칸: 어디든 조금의 비용
+    if (a.length !== b.length) return 3;
+    let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+    return d;
+  }
+  function pickTeam(rows) {
+    let best = TEAMS[0], bestCost = Infinity;
+    for (const t of TEAMS) {
+      const c = rows.reduce((sum, r) => sum + (r.obs ? Math.min(...t.map(x => hd(r.obs, x))) : 0), 0);
+      if (c < bestCost) { bestCost = c; best = t; }
+    }
+    return best;
+  }
+  // 병실별 침대 수 (고정): 9601·9602 1인실, 9603 2인실, 나머지 4인실
+  const BEDS = { '9601': 1, '9602': 1, '9603': 2 };
+  const bedsOf = r => BEDS[r] || 4;
+  // 읽은 줄들을 팀의 고정 칸(병실-침대)에 순서대로 맞춘다.
+  // 칸은 빠짐없이 다 나오고, 못 찾은 칸은 빈 병상 + 노란 칸, 읽은 병실과 안 맞으면 노란 칸.
+  function alignTemplate(rows, team) {
+    const slots = [];
+    team.forEach(room => { for (let b = 0; b < bedsOf(room); b++) slots.push(room); });
+    const n = rows.length, m = slots.length;
+    const SKIP = 1.0, DROP = 1.2, DROP_NUM = 50;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(Infinity));
+    const mv = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(''));
+    dp[0][0] = 0;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+      const c = dp[i][j]; if (c === Infinity) continue;
+      if (i < n && j < m) { const v = c + hd(rows[i].obs, slots[j]); if (v < dp[i + 1][j + 1]) { dp[i + 1][j + 1] = v; mv[i + 1][j + 1] = 'M'; } }
+      if (j < m) { const v = c + SKIP; if (v < dp[i][j + 1]) { dp[i][j + 1] = v; mv[i][j + 1] = 'S'; } }
+      if (i < n) { const v = c + (rows[i].num ? DROP_NUM : DROP); if (v < dp[i + 1][j]) { dp[i + 1][j] = v; mv[i + 1][j] = 'D'; } }
+    }
+    const out = new Array(m).fill(null);
+    for (let i = n, j = m; i > 0 || j > 0;) {
+      const t = mv[i][j];
+      if (t === 'M') { out[j - 1] = rows[i - 1]; i--; j--; }
+      else if (t === 'S') j--;
+      else i--;
+    }
+    return slots.map((room, j) => {
+      const r = out[j];
+      if (!r) return { room, num: '', name: '', roomUnsure: true, missing: true };
+      let unsure;
+      if (r.obs) unsure = hd(r.obs, room) >= 2;
+      else {
+        const up = out.slice(0, j).reverse().find(o => o && o.obs), dn = out.slice(j + 1).find(o => o && o.obs);
+        unsure = !(up && dn && hd(up.obs, room) < 2 && hd(dn.obs, room) < 2 && up.obs === dn.obs);
+      }
+      return { ...r, room, roomUnsure: unsure };
+    });
+  }
+
 
   function labelled(rows) {
     const cnt = {};
@@ -456,7 +516,7 @@
           if (m) name = maskName(m[1] + (m[2] || ''));
         }
       }
-      return { room: r.v, num: best ? best.v : '', name, y: r.y, numX: best ? nums[best.i].x : 0, numX1: best ? nums[best.i].x1 : 0, numY0: best ? nums[best.i].y0 : 0, numY1: best ? nums[best.i].y1 : 0 };
+      return { room: r.v, obs: r.v, num: best ? best.v : '', name, y: r.y, numX: best ? nums[best.i].x : 0, numX1: best ? nums[best.i].x1 : 0, numY0: best ? nums[best.i].y0 : 0, numY1: best ? nums[best.i].y1 : 0 };
     });
     // 병실 칸을 못 읽어 빠진 줄 살리기: 아무 줄에도 안 붙은 등록번호는 새 줄로 넣고,
     // 병실은 바로 윗줄 것으로 채운 뒤 노란 칸으로 확인받는다
@@ -474,14 +534,9 @@
       for (let k = 0; k < gap && k < 6; k++) rows.splice(i, 0, { room: '', num: '', name: '', y: rows[i - 1].y + rowH, roomUnsure: true });
     }
     for (let i = 0; i < rows.length; i++) if (!rows[i].room) rows[i].room = (rows[i - 1] || rows.find(r => r.room) || { room: '' }).room;
-    // 병실 번호 오인식 보정: 윗줄과 한 자리만 다르고 숫자 차이가 크면 윗줄 병실로
-    for (let i = 1; i < rows.length; i++) {
-      const a = rows[i - 1].room, b = rows[i].room;
-      if (a === b || a.length !== b.length) continue;
-      let diff = 0; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) diff++;
-      const next = rows[i + 1] && rows[i + 1].room;
-      if (diff === 1 && Math.abs(Number(a) - Number(b)) > 50 && next !== b) rows[i].room = a;
-    }
+    // 병실 번호 맞추기: 병동 병실은 고정이고 팀별로 나뉜다.
+    // 사진 속 병실들과 가장 잘 맞는 팀을 고르고, 위에서 아래로 팀 순서를 지키면서
+    // 읽은 숫자와 가장 덜 다른 병실을 줄마다 배정한다 (8609 → 9609 같은 오인식 보정).
     return { date, rows, rowH, roomX: xMed, numXMed };
   }
 
@@ -523,6 +578,8 @@
         }
       }
       await verifyNumbers(res.rows, canvas, res);
+      res.team = pickTeam(res.rows);
+      res.rows = alignTemplate(res.rows, res.team);
       res.rows = res.rows.map(({ room, num, name, unsure, roomUnsure, crop }) => ({ room, num, name, unsure: !!(unsure || roomUnsure), roomUnsure: !!roomUnsure, crop }));
       sheet = { date: res.date || new Date().toISOString().slice(0, 10), rows: res.rows };
       stage = 'review'; render();
@@ -579,7 +636,7 @@
   async function verifyNumbers(rows, canvas, info) {
     const photo = canvas.photo; if (!photo) return;
     const todo = rows.filter(r => r.num);
-    if (!todo.length && !rows.some(r => r.roomUnsure)) return;
+    if (!todo.length && !rows.some(r => !r.obs)) return;
     setProgress('등록번호 한 번 더 확인 중…', 0.9);
     if (!digitWorker) digitWorker = await window.Tesseract.createWorker('eng', 1);
     await digitWorker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
@@ -593,19 +650,15 @@
       r.num = res.v; r.unsure = res.unsure;
       r.crop = numCrop(photo, r, 44).toDataURL('image/jpeg', 0.8);
     }
-    // 짐작으로 채운 병실은 병실 칸을 잘라 숫자로 다시 읽어 본다 (윗·아랫 병실 사이 번호일 때만 채택)
+    // 병실 칸을 못 읽은 줄은 병실 칸만 잘라 숫자로 다시 읽어 본다 (팀 칸 맞추기에 씀)
     const dw = (info.numXMed || 0) - info.roomX;
     if (dw > 20) {
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i]; if (!r.roomUnsure) continue;
-        const up = rows.slice(0, i).reverse().find(o => !o.roomUnsure), dn = rows.slice(i + 1).find(o => !o.roomUnsure);
-        const cands = [up && up.room, dn && dn.room].filter(Boolean);
+      for (const r of rows) {
+        if (r.obs) continue;
         const hh = info.rowH * 0.32;
         const cell = { numX: info.roomX - dw * 0.05, numX1: info.roomX + dw * 0.55, numY0: r.y - hh / 2, numY1: r.y + hh / 2 };
-        const t = (await digitWorker.recognize(stretch(numCrop(photo, cell, 72), 1))).data.text || '';
-        const d = t.replace(/\D/g, '');
-        const lo = Math.min(...cands.map(Number)), hi = Math.max(...cands.map(Number));
-        if (/^\d{4}$/.test(d) && cands.length && Number(d) >= lo && Number(d) <= hi) r.room = d;
+        const d = ((await digitWorker.recognize(stretch(numCrop(photo, cell, 72), 1))).data.text || '').replace(/\D/g, '');
+        if (/^\d{4}$/.test(d)) r.obs = d;
       }
     }
   }
