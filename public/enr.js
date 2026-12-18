@@ -134,7 +134,7 @@
   const BEDS = { '9601': 1, '9602': 1, '9603': 2 };
   const bedsOf = r => BEDS[r] || 4;
   // 읽은 줄들을 팀의 고정 칸(병실-침대)에 순서대로 맞춘다.
-  // 사진에 나온 병실은 침대 칸이 다 나오고(못 찾은 칸은 빈 병상 + 노란 칸), 공실이라 용지에 없는 병실은 빠진다.
+  // 팀의 병실·침대 칸은 항상 다 나온다. 용지에 없는(공실) 병실은 빈 병상, 나온 병실의 못 찾은 칸은 빈 병상 + 노란 칸.
   function alignTemplate(rows, team) {
     const slots = [];
     team.forEach(room => { for (let b = 0; b < bedsOf(room); b++) slots.push(room); });
@@ -156,11 +156,12 @@
       else if (t === 'S') j--;
       else i--;
     }
-    // 공실인 병실은 출력 용지에 아예 안 나온다 → 사진에서 하나도 안 잡힌 병실은 결과에서 뺀다
-    const seen = new Set(slots.filter((room, j) => out[j] && (out[j].obs || out[j].num)).map(room => room));
-    return slots.map((room, j) => ({ room, j })).filter(o => seen.has(o.room)).map(({ room, j }) => {
+    // 공실인 병실은 출력 용지에 아예 안 나온다 → 그 병실은 빈 병상으로 그대로 두고 확인도 받지 않는다.
+    // 사진에 나온 병실인데 몇 칸만 못 찾은 경우는 노란 칸으로 확인받는다.
+    const seen = new Set(slots.filter((room, j) => out[j] && (out[j].obs || out[j].num)));
+    return slots.map((room, j) => {
       const r = out[j];
-      if (!r) return { room, num: '', name: '', roomUnsure: true, missing: true };
+      if (!r) return { room, num: '', name: '', roomUnsure: seen.has(room), missing: true };
       let unsure;
       if (r.obs) unsure = hd(r.obs, room) >= 2;
       else {
