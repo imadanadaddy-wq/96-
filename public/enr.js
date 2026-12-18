@@ -118,26 +118,29 @@
   function renderReview() {
     const rows = labelled(sheet.rows);
     const bad = rows.some(r => !numOk(r.num) || !roomOk(r.room));
+    const unsureN = rows.filter(r => r.unsure).length;
     host.innerHTML = `
       <div class="card step-card enr-card">
         <h2 class="step-h">읽은 결과 확인</h2>
-        <p class="step-desc">사진과 번호가 맞는지 꼭 확인해 주세요. 틀린 칸은 눌러서 고칠 수 있어요. 번호가 없는 줄은 빈 병상으로 나가요.</p>
+        <p class="step-desc">번호 밑의 사진 조각과 숫자가 같은지 꼭 확인해 주세요. 틀린 칸은 눌러서 고칠 수 있어요. 번호가 없는 줄은 빈 병상으로 나가요.</p>
+        ${unsureN ? `<p class="enr-warn">노란 칸 ${unsureN}개는 확인이 필요해요. 등록번호는 8·9처럼 헷갈리는 숫자가 있고, 병실은 사진에서 잘 안 보여 짐작한 거예요. 사진과 비교해서 맞으면 <b>맞아요</b>, 틀리면 고쳐 주세요.</p>` : ''}
         <label class="enr-date">날짜 <input type="text" id="enrDate" value="${esc(sheet.date)}" placeholder="2026-12-19" inputmode="numeric"></label>
         <div class="enr-rows">
           <div class="enr-row enr-row-h"><span>병실</span><span>등록번호</span><span>이름</span><span></span></div>
           ${rows.map((r, i) => `
             <div class="enr-row" data-i="${i}">
-              <span class="enr-room"><input value="${esc(r.room)}" data-f="room" inputmode="numeric" class="${roomOk(r.room) ? '' : 'bad'}" aria-label="병실"><em>-${r.idx}</em></span>
-              <input value="${esc(r.num)}" data-f="num" inputmode="numeric" placeholder="빈 병상" class="${numOk(r.num) ? '' : 'bad'}" aria-label="등록번호">
+              <span class="enr-room"><input value="${esc(r.room)}" data-f="room" inputmode="numeric" class="${!roomOk(r.room) ? 'bad' : (r.roomUnsure && r.unsure ? 'warn' : '')}" aria-label="병실"><em>-${r.idx}</em></span>
+              <input value="${esc(r.num)}" data-f="num" inputmode="numeric" placeholder="빈 병상" class="${!numOk(r.num) ? 'bad' : (r.num && r.unsure && !r.roomUnsure ? 'warn' : '')}" aria-label="등록번호">
               <input value="${esc(r.name)}" data-f="name" placeholder="-" aria-label="이름">
               <button class="enr-del" data-del="${i}" aria-label="줄 삭제">×</button>
+              ${(r.num && r.crop) || r.unsure ? `<div class="enr-crop${r.unsure ? ' warn' : ''}">${r.num && r.crop ? `<img src="${r.crop}" alt="사진 속 등록번호">` : '<span>사진에 이 줄이 있는지 확인</span>'}${r.unsure ? `<button class="enr-ok" data-ok="${i}">맞아요</button>` : ''}</div>` : ''}
             </div>`).join('')}
         </div>
         <button class="btn btn-ghost btn-sm enr-add" id="enrAdd">+ 줄 추가</button>
       </div>
       <div class="step-action enr-actions">
         <button class="btn btn-ghost" id="enrRetake">사진 다시</button>
-        <button class="btn btn-primary" id="enrMake" ${bad || !rows.length ? 'disabled' : ''}>${bad ? '빨간 칸을 고쳐주세요' : '바코드 만들기'}</button>
+        <button class="btn btn-primary" id="enrMake" ${bad || unsureN || !rows.length ? 'disabled' : ''}>${bad ? '빨간 칸을 고쳐주세요' : unsureN ? `노란 칸을 확인해 주세요 (${unsureN})` : '바코드 만들기'}</button>
       </div>`;
 
     host.querySelector('#enrDate').addEventListener('input', e => { sheet.date = e.target.value.trim(); });
@@ -147,10 +150,14 @@
         let v = e.target.value.trim();
         if (f === 'num' || f === 'room') v = v.replace(/\D/g, '');
         if (f === 'name') v = maskName(v) || v.slice(0, 8);
+        if ((f === 'num' || f === 'room') && v !== sheet.rows[i][f]) sheet.rows[i].unsure = false;
         sheet.rows[i][f] = v;
         renderReview();
       });
     });
+    host.querySelectorAll('[data-ok]').forEach(b => b.addEventListener('click', () => {
+      sheet.rows[Number(b.dataset.ok)].unsure = false; renderReview();
+    }));
     host.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
       sheet.rows.splice(Number(b.dataset.del), 1); renderReview();
     }));
@@ -311,7 +318,6 @@
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(im, 0, 0, W, H);
-    URL.revokeObjectURL(im.src);
     const px = g.getImageData(0, 0, W, H).data;
     const lum = new Float32Array(W * H), paper = new Uint8Array(W * H);
     for (let i = 0, p = 0; i < W * H; i++, p += 4) {
@@ -339,10 +345,22 @@
     const [x0, x1] = run(colF);
     for (let y = 0; y < H; y++) { let s2 = 0; for (let x = x0; x < x1; x++) s2 += paper[y * W + x]; rowF[y] = s2 / (x1 - x0); }
     const [y0, y1] = run(rowF);
-    const w = x1 - x0, h = y1 - y0;
+    // 종이 부분을 원본 해상도에서 다시 잘라 긴 변 2000px로 맞춘다
+    // (작게 찍힌 숫자를 줄인 뒤 자르면 8·9·3 같은 숫자가 뭉개져서 서로 헷갈림)
+    const ox = x0 / s, oy = y0 / s, ow = (x1 - x0) / s, oh = (y1 - y0) / s;
+    const k = Math.min(2.5, 2000 / Math.max(ow, oh));
+    const w = Math.round(ow * k), h = Math.round(oh * k);
+    const crop = document.createElement('canvas'); crop.width = w; crop.height = h;
+    const cg = crop.getContext('2d', { willReadFrequently: true });
+    cg.imageSmoothingEnabled = true; cg.imageSmoothingQuality = 'high';
+    cg.drawImage(im, ox, oy, ow, oh, 0, 0, w, h);
+    URL.revokeObjectURL(im.src);
+    const cpx = cg.getImageData(0, 0, w, h).data;
+    const clum = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) clum[i] = (cpx[p] + cpx[p + 1] + cpx[p + 2]) / 3;
     // 적분영상으로 지역 평균 → 적응형 이진화
     const I = new Float64Array((w + 1) * (h + 1));
-    for (let y = 0; y < h; y++) { let rs = 0; for (let x = 0; x < w; x++) { rs += lum[(y + y0) * W + x + x0]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + rs; } }
+    for (let y = 0; y < h; y++) { let rs = 0; for (let x = 0; x < w; x++) { rs += clum[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + rs; } }
     const R = 20, ink = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
       const ya = Math.max(0, y - R), yb = Math.min(h, y + R + 1);
@@ -350,7 +368,7 @@
         const xa = Math.max(0, x - R), xb = Math.min(w, x + R + 1);
         const sum = I[yb * (w + 1) + xb] - I[ya * (w + 1) + xb] - I[yb * (w + 1) + xa] + I[ya * (w + 1) + xa];
         const mean = sum / ((yb - ya) * (xb - xa));
-        ink[y * w + x] = lum[(y + y0) * W + x + x0] < mean - 18 ? 1 : 0;
+        ink[y * w + x] = clum[y * w + x] < mean - 18 ? 1 : 0;
       }
     }
     // 표 선 지우기: 가로/세로로 60px 넘게 이어진 검은 줄
@@ -369,6 +387,7 @@
       od.data[p] = od.data[p + 1] = od.data[p + 2] = v; od.data[p + 3] = 255;
     }
     og.putImageData(od, 0, 0);
+    out.photo = crop;   // 같은 좌표의 원본(흑백 변환 전) — 숫자 재확인·미리보기용
     return out;
   }
 
@@ -392,21 +411,27 @@
     let date = '';
     const bdm = (block.text || '').match(dateRe);
     if (bdm) date = fmt(bdm);
-    words.forEach(wd => {
+    // 두 번 읽은 결과(sparse, block)를 합쳐서, 한쪽이 놓친 병실·번호도 줍는다
+    const near = (arr, x, y) => arr.some(o => Math.abs(o.y - y) < 18 && Math.abs(o.x - x) < 60);
+    [words, block.words || []].forEach(list => list.forEach(wd => {
       const t = wd.text.trim();
       const dm = t.match(dateRe);
       if (dm && !date) date = fmt(dm);
-      if (/^[^\d]{0,2}\d{4}[^\d]{0,2}$/.test(t) && !/^20\d{2}$/.test(digits(t))) rooms.push({ v: digits(t), x: wd.bbox.x0, y: cy(wd.bbox) });
-      else if (/^\D{0,2}\d{6,9}\D{0,2}$/.test(t)) nums.push({ v: digits(t), x: wd.bbox.x0, x1: wd.bbox.x1, y: cy(wd.bbox) });
-    });
+      const x = wd.bbox.x0, y = cy(wd.bbox);
+      if (/^[^\d]{0,2}\d{4}[^\d]{0,2}$/.test(t) && !/^20\d{2}$/.test(digits(t))) { if (!near(rooms, x, y)) rooms.push({ v: digits(t), x, y }); }
+      else if (/^\D{0,2}\d{6,9}\D{0,2}$/.test(t)) { if (!near(nums, x, y)) nums.push({ v: digits(t), x, x1: wd.bbox.x1, y, y0: wd.bbox.y0, y1: wd.bbox.y1 }); }
+    }));
     if (!rooms.length) return { date, rows: [] };
     // 병실 열: 가장 왼쪽 무리의 4자리 숫자
     const xs = rooms.map(r => r.x).sort((a, b) => a - b);
     const xMed = xs[Math.floor(xs.length / 2)];
-    const roomCol = rooms.filter(r => Math.abs(r.x - xMed) < 80).sort((a, b) => a.y - b.y);
-    const gaps = []; for (let i = 1; i < roomCol.length; i++) gaps.push(roomCol[i].y - roomCol[i - 1].y);
-    gaps.sort((a, b) => a - b);
+    let roomCol = rooms.filter(r => Math.abs(r.x - xMed) < 80).sort((a, b) => a.y - b.y);
+    // 줄 높이: 너무 가까운 간격(같은 칸을 두 번 읽은 것)은 빼고 계산
+    const gaps0 = []; for (let i = 1; i < roomCol.length; i++) gaps0.push(roomCol[i].y - roomCol[i - 1].y);
+    const gmax = Math.max(1, ...gaps0);
+    const gaps = gaps0.filter(g => g > 25 && g > gmax * 0.25).sort((a, b) => a - b);
     const rowH = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 100;
+    roomCol = roomCol.filter((r, i) => i === 0 || r.y - roomCol[i - 1].y > rowH * 0.4);
     const bwords = (block.words || []).map(w => ({ y: cy(w.bbox), x0: w.bbox.x0, x1: w.bbox.x1, text: w.text }));
     const used = new Set();
     const rows = roomCol.map(r => {
@@ -431,8 +456,24 @@
           if (m) name = maskName(m[1] + (m[2] || ''));
         }
       }
-      return { room: r.v, num: best ? best.v : '', name, y: r.y, numX: best ? nums[best.i].x : 0, numX1: best ? nums[best.i].x1 : 0 };
+      return { room: r.v, num: best ? best.v : '', name, y: r.y, numX: best ? nums[best.i].x : 0, numX1: best ? nums[best.i].x1 : 0, numY0: best ? nums[best.i].y0 : 0, numY1: best ? nums[best.i].y1 : 0 };
     });
+    // 병실 칸을 못 읽어 빠진 줄 살리기: 아무 줄에도 안 붙은 등록번호는 새 줄로 넣고,
+    // 병실은 바로 윗줄 것으로 채운 뒤 노란 칸으로 확인받는다
+    const usedX = rows.filter(r => r.num).map(r => r.numX).sort((a, b) => a - b);
+    const numXMed = usedX.length ? usedX[Math.floor(usedX.length / 2)] : null;
+    nums.forEach((n, i) => {
+      if (used.has(i) || numXMed === null || Math.abs(n.x - numXMed) > 120) return;
+      if (rows.some(r => r.num && Math.abs(r.y - n.y) < rowH * 0.45)) return;
+      rows.push({ room: '', num: n.v, name: '', y: n.y, numX: n.x, numX1: n.x1, numY0: n.y0, numY1: n.y1, roomUnsure: true });
+    });
+    rows.sort((a, b) => a.y - b.y);
+    // 줄 간격이 비어 있으면(빈 병상 줄을 못 읽음) 빈 줄을 채워 넣는다
+    for (let i = 1; i < rows.length; i++) {
+      const gap = Math.round((rows[i].y - rows[i - 1].y) / rowH) - 1;
+      for (let k = 0; k < gap && k < 6; k++) rows.splice(i, 0, { room: '', num: '', name: '', y: rows[i - 1].y + rowH, roomUnsure: true });
+    }
+    for (let i = 0; i < rows.length; i++) if (!rows[i].room) rows[i].room = (rows[i - 1] || rows.find(r => r.room) || { room: '' }).room;
     // 병실 번호 오인식 보정: 윗줄과 한 자리만 다르고 숫자 차이가 크면 윗줄 병실로
     for (let i = 1; i < rows.length; i++) {
       const a = rows[i - 1].room, b = rows[i].room;
@@ -441,7 +482,7 @@
       const next = rows[i + 1] && rows[i + 1].room;
       if (diff === 1 && Math.abs(Number(a) - Number(b)) > 50 && next !== b) rows[i].room = a;
     }
-    return { date, rows, rowH };
+    return { date, rows, rowH, roomX: xMed, numXMed };
   }
 
   async function startReading() {
@@ -481,7 +522,8 @@
           if (m) r.name = maskName(m[1] + (m[2] || ''));
         }
       }
-      res.rows = res.rows.map(({ room, num, name }) => ({ room, num, name }));
+      await verifyNumbers(res.rows, canvas, res);
+      res.rows = res.rows.map(({ room, num, name, unsure, roomUnsure, crop }) => ({ room, num, name, unsure: !!(unsure || roomUnsure), roomUnsure: !!roomUnsure, crop }));
       sheet = { date: res.date || new Date().toISOString().slice(0, 10), rows: res.rows };
       stage = 'review'; render();
     } catch (e) {
@@ -491,6 +533,82 @@
     }
   }
   let passNo = 1;
+
+  // ---------- 등록번호 재확인 ----------
+  // 8·9·3·6은 흐리게 찍히면 서로 헷갈린다. 번호 칸만 원본 사진에서 크게 잘라
+  // 숫자 전용으로 두 번 더 읽고, 세 번의 결과를 자리별 다수결로 정한다.
+  // 결과가 엇갈린 번호는 노란 칸으로 표시하고, 모든 번호 옆에 사진 조각을 보여준다.
+  let digitWorker = null;
+  function numCrop(photo, r, upH) {
+    const bw = r.numX1 - r.numX, bh = Math.max(8, r.numY1 - r.numY0);
+    const px = Math.round(bh * 0.6), py = Math.round(bh * 0.45);
+    const x = Math.max(0, r.numX - px), y = Math.max(0, r.numY0 - py);
+    const w = Math.min(photo.width - x, bw + px * 2), h = Math.min(photo.height - y, bh + py * 2);
+    const sc = upH / h;
+    const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(photo, x, y, w, h, 0, 0, c.width, c.height);
+    return c;
+  }
+  function stretch(c, gamma) {          // 흑백 + 명암 늘리기
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+    let lo = 255, hi = 0;
+    for (let p = 0; p < a.length; p += 4) { const v = (a[p] + a[p + 1] + a[p + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const rg = Math.max(1, hi - lo);
+    for (let p = 0; p < a.length; p += 4) {
+      const v = Math.pow(((a[p] + a[p + 1] + a[p + 2]) / 3 - lo) / rg, gamma) * 255;
+      a[p] = a[p + 1] = a[p + 2] = v;
+    }
+    g.putImageData(d, 0, 0); return c;
+  }
+  function vote(orig, reads) {
+    const same = reads.filter(v => v.length === orig.length);
+    if (!same.length) return { v: orig, unsure: reads.length > 0 };
+    const all = [orig, ...same];
+    let out = '', unsure = same.length < reads.length;
+    for (let i = 0; i < orig.length; i++) {
+      const cnt = {}; all.forEach(v => { cnt[v[i]] = (cnt[v[i]] || 0) + 1; });
+      const top = Object.entries(cnt).sort((p, q) => q[1] - p[1]);
+      if (top.length > 1) unsure = true;
+      out += (top.length > 1 && top[0][1] === top[1][1]) ? orig[i] : top[0][0];
+    }
+    return { v: out, unsure };
+  }
+  async function verifyNumbers(rows, canvas, info) {
+    const photo = canvas.photo; if (!photo) return;
+    const todo = rows.filter(r => r.num);
+    if (!todo.length && !rows.some(r => r.roomUnsure)) return;
+    setProgress('등록번호 한 번 더 확인 중…', 0.9);
+    if (!digitWorker) digitWorker = await window.Tesseract.createWorker('eng', 1);
+    await digitWorker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+    for (const r of todo) {
+      const reads = [];
+      for (const [h, gm] of [[72, 1], [96, 1.6]]) {
+        const t = (await digitWorker.recognize(stretch(numCrop(photo, r, h), gm))).data.text || '';
+        const d = t.replace(/\D/g, ''); if (d) reads.push(d);
+      }
+      const res = vote(r.num, reads);
+      r.num = res.v; r.unsure = res.unsure;
+      r.crop = numCrop(photo, r, 44).toDataURL('image/jpeg', 0.8);
+    }
+    // 짐작으로 채운 병실은 병실 칸을 잘라 숫자로 다시 읽어 본다 (윗·아랫 병실 사이 번호일 때만 채택)
+    const dw = (info.numXMed || 0) - info.roomX;
+    if (dw > 20) {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i]; if (!r.roomUnsure) continue;
+        const up = rows.slice(0, i).reverse().find(o => !o.roomUnsure), dn = rows.slice(i + 1).find(o => !o.roomUnsure);
+        const cands = [up && up.room, dn && dn.room].filter(Boolean);
+        const hh = info.rowH * 0.32;
+        const cell = { numX: info.roomX - dw * 0.05, numX1: info.roomX + dw * 0.55, numY0: r.y - hh / 2, numY1: r.y + hh / 2 };
+        const t = (await digitWorker.recognize(stretch(numCrop(photo, cell, 72), 1))).data.text || '';
+        const d = t.replace(/\D/g, '');
+        const lo = Math.min(...cands.map(Number)), hi = Math.max(...cands.map(Number));
+        if (/^\d{4}$/.test(d) && cands.length && Number(d) >= lo && Number(d) <= hi) r.room = d;
+      }
+    }
+  }
 
   // ---------- 바깥에 여는 API ----------
   window.KnuhEnr = {

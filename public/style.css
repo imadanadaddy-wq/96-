@@ -2479,6 +2479,13 @@ body:has(.barcode-svg) .usagi-bomb { display: none; }
 .enr-row input, .enr-date input { min-width: 0; padding: 9px 8px; border-radius: 9px; border: 1px solid var(--border);
   background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
 .enr-row input.bad { border-color: #ef4444; background: rgba(239, 68, 68, .12); }
+.enr-row input.warn { border-color: #f59e0b; background: rgba(245, 158, 11, .18); }
+.enr-crop { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: -2px 0 6px 88px; }
+.enr-crop img { height: 30px; max-width: 170px; border-radius: 6px; border: 1px solid var(--border); background: #fff; }
+.enr-crop.warn img { border: 2px solid #f59e0b; }
+.enr-crop span { font-size: 12px; color: var(--muted); }
+.enr-ok { padding: 6px 12px; border-radius: 8px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, .15); color: inherit; font-weight: 700; font-size: 13px; }
+.enr-warn { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, .15); font-size: 13px; line-height: 1.5; }
 .enr-room { display: flex; align-items: center; gap: 2px; }
 .enr-room input { width: 56px; }
 .enr-room em { font-style: normal; font-size: 12px; color: var(--muted); }
