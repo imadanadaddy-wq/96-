@@ -2440,3 +2440,80 @@ body.wx-on #app { position: relative; z-index: 3; }
 }
 /* 바코드가 화면에 있으면(신청자 본인 바코드 보기 등) 우사기를 숨겨 바코드를 온전히 보이게 */
 body:has(.barcode-svg) .usagi-bomb { display: none; }
+
+/* ===== 보이스ENR 명단 작성 (나이트용) ===== */
+.enr-entry { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 14px 16px;
+  background: linear-gradient(180deg, var(--late-night-soft), var(--surface)); border: 1px solid var(--late-night);
+  border-radius: 16px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.enr-entry:active { transform: scale(.99); }
+.enr-entry-ico { font-size: 24px; }
+.enr-entry-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.enr-entry-txt b { font-size: 15px; }
+.enr-entry-txt small { font-size: 12px; color: var(--muted); }
+.enr-entry-go { font-size: 22px; color: var(--muted); }
+
+.enr-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 4px; }
+.enr-pick-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 8px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); cursor: pointer; text-align: center; }
+.enr-pick-btn:active { transform: scale(.98); }
+.enr-pick-ico { font-size: 30px; }
+.enr-pick-btn b { font-size: 15px; }
+.enr-pick-btn small { font-size: 11.5px; color: var(--muted); }
+.enr-tips { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; color: var(--text-soft); }
+.enr-tips ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.7; }
+.enr-photo { margin-top: 12px; border-radius: 12px; overflow: hidden; background: #000; max-height: 60vh; display: flex; justify-content: center; }
+.enr-photo img { max-width: 100%; max-height: 60vh; object-fit: contain; }
+.enr-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.enr-reading { text-align: center; padding: 28px 18px; }
+.enr-spinner { width: 36px; height: 36px; margin: 0 auto 12px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--late-night); animation: enr-spin .9s linear infinite; }
+@keyframes enr-spin { to { transform: rotate(360deg); } }
+.enr-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 10px 0 0; }
+.enr-bar i { display: block; height: 100%; background: var(--late-night); transition: width .3s; }
+.enr-note { font-size: 12px; color: var(--muted); margin: 10px 2px 0; text-align: center; }
+
+.enr-date { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-soft); margin: 12px 0 8px; }
+.enr-date input { flex: 1; }
+.enr-rows { display: flex; flex-direction: column; gap: 6px; }
+.enr-row { display: grid; grid-template-columns: 82px 1fr 74px 28px; gap: 6px; align-items: center; }
+.enr-row-h span { font-size: 11px; color: var(--muted); padding-left: 4px; }
+.enr-row input, .enr-date input { min-width: 0; padding: 9px 8px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
+.enr-row input.bad { border-color: #ef4444; background: rgba(239, 68, 68, .12); }
+.enr-room { display: flex; align-items: center; gap: 2px; }
+.enr-room input { width: 56px; }
+.enr-room em { font-style: normal; font-size: 12px; color: var(--muted); }
+.enr-del { width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+.enr-add { margin-top: 10px; }
+#enrRoot { padding-bottom: 96px; }
+
+.enr-sheet-wrap { overflow: hidden; border-radius: 10px; background: #fff; }
+.enr-sheet-scale { transform-origin: 0 0; width: 297mm; }
+
+/* 시트 (화면 미리보기 + 인쇄 공통) */
+.enr-page { width: 297mm; min-height: 210mm; padding: 8mm; background: #fff; color: #111; box-sizing: border-box;
+  font-family: 'Pretendard Variable', Pretendard, sans-serif; }
+.enr-page + .enr-page { border-top: 1px dashed #ccc; }
+.enr-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
+.enr-top h1 { font-size: 13pt; margin: 0; color: #111; }
+.enr-top span { font-size: 10pt; color: #555; }
+.enr-grid { display: grid; gap: 3mm; align-items: start; }
+.enr-head { background: #222; color: #fff; text-align: center; font-weight: 700; font-size: 14pt; padding: 1.2mm 0; }
+.enr-cell { border: .3mm solid #999; border-top: 0; height: var(--cell-h, 43mm); padding: 2mm 2mm 1.5mm; display: flex; flex-direction: column; box-sizing: border-box; }
+.enr-lab { display: flex; justify-content: space-between; align-items: baseline; font-size: 12pt; color: #111; }
+.enr-lab span { font-size: 10.5pt; color: #333; }
+.enr-bc { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.enr-bc svg { max-width: 100%; height: 100%; max-height: 22mm; width: auto; }
+.enr-num { text-align: center; font-size: 11pt; letter-spacing: .05em; color: #111; }
+.enr-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 10pt; }
+
+#enrPrintOut { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  body.enr-printing { background: #fff !important; }
+  body.enr-printing > *:not(#enrPrintOut) { display: none !important; }
+  body.enr-printing #enrPrintOut { display: block; }
+  body.enr-printing .enr-page { min-height: 0; height: 210mm; page-break-after: always; break-after: page; border: 0; }
+  body.enr-printing .enr-page:last-child { page-break-after: auto; break-after: auto; }
+  body.enr-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+

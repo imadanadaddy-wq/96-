@@ -428,6 +428,7 @@
   function renderApplicantStep() {
     if (applicantStep === 'date') renderApplicantDate();
     else if (applicantStep === 'menu') renderApplicantMenu();
+    else if (applicantStep === 'enr') renderEnr();
     else if (applicantStep === 'done') renderApplicantDone();
     else renderApplicantHome();
   }
@@ -441,6 +442,13 @@
     root.innerHTML = `
       ${renderBrand()}
       ${applicantHeader(`${mealEmoji(draftMealType)} ${mealLabel(draftMealType)} 신청`, { onBack: true, step: 1, totalSteps: 3 })}
+
+      ${draftMealType === 'late_night' ? `
+        <button class="enr-entry" id="enrEntry">
+          <span class="enr-entry-ico">📋</span>
+          <span class="enr-entry-txt"><b>보이스ENR 명단 작성</b><small>나이트용 · 명단 사진으로 바코드 만들기</small></span>
+          <span class="enr-entry-go">›</span>
+        </button>` : ''}
 
       <div class="card step-card">
         <h2 class="step-h">날짜 선택</h2>
@@ -465,6 +473,13 @@
     `;
 
     $('#stepBack').addEventListener('click', goHome);
+
+    const enrBtn = $('#enrEntry');
+    if (enrBtn) enrBtn.addEventListener('click', () => {
+      if (window.KnuhEnr) window.KnuhEnr.reset();
+      applicantStep = 'enr';
+      renderApplicantStep();
+    });
 
     document.querySelectorAll('[data-date]').forEach(b =>
       b.addEventListener('click', () => {
@@ -496,6 +511,22 @@
       applicantStep = 'menu';
       renderApplicantStep();
     });
+  }
+
+  // 보이스ENR 명단 작성 (나이트용): 화면 내용은 enr.js 가 그린다
+  function renderEnr() {
+    root.innerHTML = `
+      ${renderBrand()}
+      ${applicantHeader('📋 보이스ENR 명단 작성', { onBack: true })}
+      <div id="enrRoot"></div>
+    `;
+    const exit = () => { applicantStep = 'date'; renderApplicantStep(); };
+    $('#stepBack').addEventListener('click', () => {
+      if (!(window.KnuhEnr && window.KnuhEnr.back())) exit();
+      window.scrollTo(0, 0);
+    });
+    if (window.KnuhEnr) window.KnuhEnr.mount($('#enrRoot'), { onExit: exit });
+    else $('#enrRoot').innerHTML = '<div class="card step-card"><p class="step-desc">기능을 불러오지 못했어요. 새로고침 해주세요.</p></div>';
   }
 
   function renderApplicantMenu() {
