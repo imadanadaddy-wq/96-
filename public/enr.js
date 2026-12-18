@@ -15,7 +15,7 @@
     if (!m) return '';
     const core = m[1], suf = m[2] ? ' ' + m[2].toUpperCase() : '';
     let shown;
-    if (core.length >= 3) shown = core.slice(0, 2) + 'O'.repeat(core.length - 2);
+    if (core.length >= 3) shown = core.slice(0, 2) + 'O';
     else if (core.length === 2) shown = core[0] + 'O';
     else shown = 'O';
     return shown + suf;
@@ -352,7 +352,7 @@
     const gaps = []; for (let i = 1; i < roomCol.length; i++) gaps.push(roomCol[i].y - roomCol[i - 1].y);
     gaps.sort((a, b) => a - b);
     const rowH = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 100;
-    const lines = (block.lines || []).map(l => ({ y: cy(l.bbox), text: l.text }));
+    const bwords = (block.words || []).map(w => ({ y: cy(w.bbox), x0: w.bbox.x0, x1: w.bbox.x1, text: w.text }));
     const used = new Set();
     const rows = roomCol.map(r => {
       let best = null;
@@ -364,10 +364,15 @@
       if (best) used.add(best.i);
       let name = '';
       if (best) {
-        const ln = lines.filter(l => Math.abs(l.y - r.y) < rowH * 0.45).sort((a, b) => Math.abs(a.y - r.y) - Math.abs(b.y - r.y))[0];
-        if (ln) {
-          const after = ln.text.split(best.v.slice(-4)).slice(1).join(' ') || ln.text;
-          const m = after.match(/([가-힣]{2,4})([A-Z](?![\/\w]))?(?![가-힣])/);
+        // 이름 = 등록번호 바로 오른쪽 칸의 한글 (위치로 판단해서 다른 칸 글자를 잡지 않게)
+        const nb = nums[best.i], nw = nb.x1 - nb.x;
+        const cand = bwords.filter(w => Math.abs(w.y - r.y) < rowH * 0.4 && w.x0 > nb.x1 - 4 && w.x0 < nb.x1 + nw * 2.2 && /[가-힣]/.test(w.text))
+          .sort((p, q) => p.x0 - q.x0);
+        if (cand.length) {
+          // 가장 가까운 한글 덩어리와 바로 붙어 있는 조각만 이어 붙임
+          let txt = cand[0].text, end = cand[0].x1;
+          for (let k = 1; k < cand.length; k++) { if (cand[k].x0 - end < nw * 0.25) { txt += cand[k].text; end = cand[k].x1; } else break; }
+          const m = txt.replace(/\s+/g, '').match(/([가-힣]{2,4})([A-Z](?![\/\w]))?/);
           if (m) name = maskName(m[1] + (m[2] || ''));
         }
       }
@@ -411,7 +416,7 @@
         setProgress('이름 다시 읽는 중…', 0.95);
         await worker.setParameters({ tessedit_pageseg_mode: '7' });
         for (const r of missing) {
-          const w = r.numX1 - r.numX, x = Math.round(r.numX1 + w * 0.25), cw = Math.round(w * 1.25);
+          const w = r.numX1 - r.numX, x = Math.round(r.numX1 + w * 0.12), cw = Math.round(w * 1.9);
           const hh = Math.round(res.rowH * 0.42), y = Math.round(r.y - hh / 2);
           const c2 = document.createElement('canvas'); c2.width = cw * 2; c2.height = hh * 2;
           const g2 = c2.getContext('2d'); g2.fillStyle = '#fff'; g2.fillRect(0, 0, c2.width, c2.height);
