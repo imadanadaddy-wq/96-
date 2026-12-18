@@ -2486,34 +2486,6 @@ body:has(.barcode-svg) .usagi-bomb { display: none; }
 .enr-add { margin-top: 10px; }
 #enrRoot { padding-bottom: 96px; }
 
-.enr-sheet-wrap { overflow: hidden; border-radius: 10px; background: #fff; }
-.enr-sheet-scale { transform-origin: 0 0; width: 297mm; }
-
-/* 시트 (화면 미리보기 + 인쇄 공통) */
-.enr-page { width: 297mm; min-height: 210mm; padding: 8mm; background: #fff; color: #111; box-sizing: border-box;
-  font-family: 'Pretendard Variable', Pretendard, sans-serif; }
-.enr-page + .enr-page { border-top: 1px dashed #ccc; }
-.enr-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3mm; }
-.enr-top h1 { font-size: 13pt; margin: 0; color: #111; }
-.enr-top span { font-size: 10pt; color: #555; }
-.enr-grid { display: grid; gap: 3mm; align-items: start; }
-.enr-head { background: #222; color: #fff; text-align: center; font-weight: 700; font-size: 14pt; padding: 1.2mm 0; }
-.enr-cell { border: .3mm solid #999; border-top: 0; height: var(--cell-h, 43mm); padding: 2mm 2mm 1.5mm; display: flex; flex-direction: column; box-sizing: border-box; }
-.enr-lab { display: flex; justify-content: space-between; align-items: baseline; font-size: 12pt; color: #111; }
-.enr-lab span { font-size: 10.5pt; color: #333; }
-.enr-bc { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
-.enr-bc svg { max-width: 100%; height: 100%; max-height: 22mm; width: auto; }
-.enr-num { text-align: center; font-size: 11pt; letter-spacing: .05em; color: #111; }
-.enr-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 10pt; }
-
-#enrPrintOut { display: none; }
-@media print {
-  @page { size: A4 landscape; margin: 0; }
-  body.enr-printing { background: #fff !important; }
-  body.enr-printing > *:not(#enrPrintOut) { display: none !important; }
-  body.enr-printing #enrPrintOut { display: block; }
-  body.enr-printing .enr-page { min-height: 0; height: 210mm; page-break-after: always; break-after: page; border: 0; }
-  body.enr-printing .enr-page:last-child { page-break-after: auto; break-after: auto; }
-  body.enr-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}
-
+.enr-sheet-imgs { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+.enr-sheet-imgs img { width: 100%; height: auto; border-radius: 8px; background: #fff; display: block; }
+.enr-actions-3 { grid-template-columns: 1fr 1fr 1.4fr; }

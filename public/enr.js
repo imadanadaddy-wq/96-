@@ -172,70 +172,124 @@
     });
     return out;
   }
-  function barSvg(num) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    try {
-      window.JsBarcode(svg, num, { format: 'CODE128', displayValue: false, margin: 10, height: 60, width: 2 });
-    } catch (e) { return ''; }
-    return svg.outerHTML;
+  // A4 가로 페이지를 300dpi 캔버스로 직접 그린다 (폰 인쇄 설정과 무관하게 항상 같은 모양)
+  const DPI_K = 300 / 25.4;                 // mm → px
+  const PW = Math.round(297 * DPI_K), PH = Math.round(210 * DPI_K);
+  const FONT = "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+  function pages() {
+    const gs = groups(sheet.rows), out = [];
+    for (let i = 0; i < gs.length; i += 5) out.push(gs.slice(i, i + 5));
+    return out;
   }
-  function sheetHtml() {
-    const gs = groups(sheet.rows);
-    const pages = [];
-    for (let i = 0; i < gs.length; i += 5) pages.push(gs.slice(i, i + 5));
-    return pages.map((pg, pi) => {
-      const maxRows = Math.max(...pg.map(g => g.cells.length), 1);
-      const cellH = Math.min(43, Math.floor(170 / maxRows));
-      return `
-      <section class="enr-page" style="--cell-h:${cellH}mm">
-        <div class="enr-top"><h1>보이스ENR 명단 (나이트)</h1><span>${esc(sheet.date)}${pages.length > 1 ? ` · ${pi + 1}/${pages.length}` : ''}</span></div>
-        <div class="enr-grid" style="grid-template-columns:repeat(${Math.max(pg.length, 3)},1fr)">
-          ${pg.map(g => `
-            <div class="enr-col">
-              <div class="enr-head">${esc(g.room)}</div>
-              ${g.cells.map(c => `
-                <div class="enr-cell">
-                  <div class="enr-lab"><b>${esc(g.room)}-${c.idx}</b><span>${esc(c.name)}</span></div>
-                  ${c.num ? `<div class="enr-bc">${barSvg(c.num)}</div><div class="enr-num">${esc(c.num)}</div>`
-                          : `<div class="enr-empty">빈 병상</div>`}
-                </div>`).join('')}
-            </div>`).join('')}
-        </div>
-      </section>`;
-    }).join('');
+  function drawPage(pg, pi, total) {
+    const mm = v => Math.round(v * DPI_K);
+    const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH);
+    const M = 8, GAP = 3, HEAD = 7.5;
+    g.fillStyle = '#111'; g.textBaseline = 'alphabetic';
+    g.font = `700 ${mm(5)}px ${FONT}`; g.textAlign = 'left';
+    g.fillText('보이스ENR 명단 (나이트)', mm(M), mm(M + 5));
+    g.font = `400 ${mm(3.6)}px ${FONT}`; g.fillStyle = '#555'; g.textAlign = 'right';
+    g.fillText(sheet.date + (total > 1 ? ` · ${pi + 1}/${total}` : ''), mm(297 - M), mm(M + 5));
+    const cols = Math.max(pg.length, 3);
+    const colW = (297 - 2 * M - GAP * (cols - 1)) / cols;
+    const top = M + 9;
+    const maxRows = Math.max(...pg.map(gr => gr.cells.length), 1);
+    const cellH = Math.min(43, (210 - top - HEAD - M) / maxRows);
+    pg.forEach((gr, ci) => {
+      const x = M + ci * (colW + GAP);
+      g.fillStyle = '#222'; g.fillRect(mm(x), mm(top), mm(colW), mm(HEAD));
+      g.fillStyle = '#fff'; g.font = `700 ${mm(5)}px ${FONT}`; g.textAlign = 'center';
+      g.fillText(gr.room, mm(x + colW / 2), mm(top + HEAD - 2));
+      gr.cells.forEach((cell, ri) => {
+        const y = top + HEAD + ri * cellH;
+        g.strokeStyle = '#999'; g.lineWidth = mm(0.3);
+        g.strokeRect(mm(x), mm(y), mm(colW), mm(cellH));
+        g.fillStyle = '#111'; g.textAlign = 'left'; g.font = `700 ${mm(4.3)}px ${FONT}`;
+        g.fillText(`${gr.room}-${cell.idx}`, mm(x + 2), mm(y + 6));
+        if (cell.name) { g.textAlign = 'right'; g.font = `400 ${mm(3.7)}px ${FONT}`; g.fillStyle = '#333'; g.fillText(cell.name, mm(x + colW - 2), mm(y + 6)); }
+        if (!cell.num) {
+          g.textAlign = 'center'; g.fillStyle = '#aaa'; g.font = `400 ${mm(3.5)}px ${FONT}`;
+          g.fillText('빈 병상', mm(x + colW / 2), mm(y + cellH / 2 + 2));
+          return;
+        }
+        // 바코드: 모듈(막대 한 칸) 폭을 정수 픽셀로 맞춰 선명하게
+        const bcTop = y + 8.5, bcBot = y + cellH - 7, bcH = Math.max(6, Math.min(22, bcBot - bcTop));
+        const tmp = document.createElement('canvas');
+        let mod = 4;
+        for (; mod >= 2; mod--) {
+          window.JsBarcode(tmp, cell.num, { format: 'CODE128', displayValue: false, margin: 0, width: mod, height: mm(bcH), background: '#ffffff', lineColor: '#000000' });
+          if (tmp.width <= mm(colW - 8)) break;
+        }
+        g.imageSmoothingEnabled = false;
+        g.drawImage(tmp, Math.round(mm(x + colW / 2) - tmp.width / 2), mm(bcTop + (bcBot - bcTop - bcH) / 2));
+        g.fillStyle = '#111'; g.textAlign = 'center'; g.font = `400 ${mm(3.9)}px ${FONT}`;
+        g.fillText(cell.num, mm(x + colW / 2), mm(y + cellH - 2.2));
+      });
+    });
+    return c;
   }
+  let pageCanvases = [], pdfBlob = null;
+  async function buildPages() {
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+    const ps = pages();
+    pageCanvases = ps.map((pg, i) => drawPage(pg, i, ps.length));
+    pdfBlob = null;
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); document.head.appendChild(s); });
+  }
+  async function makePdf() {
+    if (pdfBlob) return pdfBlob;
+    if (!window.jspdf) await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    pageCanvases.forEach((c, i) => {
+      if (i) doc.addPage('a4', 'landscape');
+      doc.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 297, 210, undefined, 'FAST');
+    });
+    pdfBlob = doc.output('blob');
+    return pdfBlob;
+  }
+  function pdfName() { return `ENR_${(sheet.date || 'list').replace(/[^\d-]/g, '')}.pdf`; }
 
-  function renderSheet() {
+  async function renderSheet() {
     host.innerHTML = `
-      <div class="enr-sheet-wrap"><div class="enr-sheet-scale" id="enrScale"><div class="enr-print" id="enrPrintSrc">${sheetHtml()}</div></div></div>
-      <p class="enr-note">A4 가로로 인쇄돼요. 인쇄 화면에서 "PDF로 저장"을 고르면 파일로도 저장할 수 있어요.</p>
-      <div class="step-action enr-actions">
+      <div class="enr-sheet-imgs" id="enrImgs"><div class="enr-spinner"></div></div>
+      <p class="enr-note">A4 가로 PDF로 만들어져요. <b>공유</b>를 누르면 KNUH 앱 등으로 바로 보낼 수 있어요.</p>
+      <div class="step-action enr-actions enr-actions-3">
         <button class="btn btn-ghost" id="enrEdit">수정</button>
-        <button class="btn btn-primary" id="enrPrintBtn">인쇄 / PDF 저장</button>
+        <button class="btn btn-ghost" id="enrSave">PDF 저장</button>
+        <button class="btn btn-primary" id="enrShare">공유</button>
       </div>`;
-    fitPreview();
     host.querySelector('#enrEdit').addEventListener('click', () => { stage = 'review'; render(); });
-    host.querySelector('#enrPrintBtn').addEventListener('click', doPrint);
+    host.querySelector('#enrSave').addEventListener('click', savePdf);
+    host.querySelector('#enrShare').addEventListener('click', sharePdf);
+    await buildPages();
+    const box = document.getElementById('enrImgs');
+    if (!box) return;
+    box.innerHTML = pageCanvases.map(c => `<img src="${c.toDataURL('image/jpeg', 0.85)}" alt="바코드 시트 미리보기">`).join('');
   }
-  function fitPreview() {
-    const sc = document.getElementById('enrScale');
-    if (!sc) return;
-    const wrap = sc.parentElement;
-    const pageW = 297 * 96 / 25.4;   // A4 landscape width in CSS px
-    const k = Math.min(1, wrap.clientWidth / pageW);
-    sc.style.transform = `scale(${k})`;
-    sc.style.height = (sc.firstElementChild.scrollHeight * k) + 'px';
+  async function savePdf() {
+    try {
+      const blob = await makePdf();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = pdfName();
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch (e) { alert(e.message || 'PDF를 만들지 못했어요'); }
   }
-  window.addEventListener('resize', () => { if (stage === 'sheet') fitPreview(); });
-
-  function doPrint() {
-    let box = document.getElementById('enrPrintOut');
-    if (!box) { box = document.createElement('div'); box.id = 'enrPrintOut'; document.body.appendChild(box); }
-    box.innerHTML = sheetHtml();
-    document.body.classList.add('enr-printing');
-    const done = () => { document.body.classList.remove('enr-printing'); box.innerHTML = ''; window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    setTimeout(() => window.print(), 50);
+  async function sharePdf() {
+    try {
+      const blob = await makePdf();
+      const file = new File([blob], pdfName(), { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: pdfName() });
+      } else {
+        alert('이 브라우저는 바로 공유를 지원하지 않아요. PDF를 저장한 뒤 보내주세요.');
+        savePdf();
+      }
+    } catch (e) { if (e && e.name !== 'AbortError') alert(e.message || '공유하지 못했어요'); }
   }
 
   // ---------- 이미지 전처리 ----------
