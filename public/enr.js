@@ -354,7 +354,8 @@
       const blob = await makePdf();
       const file = new File([blob], pdfName(), { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: pdfName() });
+        // 제목/글을 같이 넘기면 일부 메신저가 파일 대신 파일 이름 글자만 보낸다 → 파일만 넘긴다
+        await navigator.share({ files: [file] });
       } else {
         alert('이 브라우저는 바로 공유를 지원하지 않아요. PDF를 저장한 뒤 보내주세요.');
         savePdf();
