@@ -6,6 +6,9 @@
  * - "다음에"를 누르면 3일 동안 안 띄운다. 첫 화면을 열 때 한 번만 띄운다.
  */
 (function () {
+  // 레거시: 안내 창 자동 표시는 꺼 둠 (2026-12-20). 다시 쓰려면 true.
+  // 꺼져 있어도 ?install=ios|android|inapp 로 미리보기는 가능. 아이콘·manifest는 그대로 유지.
+  const ENABLED = false;
   const KEY_DONE = 'knuh.install.done';
   const KEY_LATER = 'knuh.install.later';
   const ls = {
@@ -19,6 +22,7 @@
   const inApp = /KAKAOTALK|NAVER\(inapp|Line\/|Instagram|FBAN|FBAV|DaumApps|everytimeApp|; wv\)/i.test(ua);
   const isKakao = /KAKAOTALK/i.test(ua);
   const isSamsung = /SamsungBrowser/.test(ua);
+  const isIOSChrome = isIOS && /CriOS/.test(ua);
   const isMobile = isIOS || isAndroid;
 
   if ('serviceWorker' in navigator) {
@@ -66,9 +70,11 @@
       return `
         <p class="inst-desc">아이폰은 직접 추가해야 해요. 10초면 돼요.</p>
         <ol class="inst-steps">
-          <li>화면 아래 <b>공유</b> 버튼 <span class="inst-ic">${shareIcon}</span> 누르기<br><small>안 보이면 <b>⋯</b> 를 먼저 누르세요</small></li>
-          <li>목록을 내려서 <b>홈 화면에 추가</b> <span class="inst-ic">${plusIcon}</span></li>
-          <li>오른쪽 위 <b>추가</b></li>
+          ${isIOSChrome
+            ? `<li>주소창 오른쪽 <b>공유</b> 버튼 <span class="inst-ic">${shareIcon}</span> 누르기<br><small>안 보이면 <b>⋯</b> → 맨 아래 <b>Chrome 공유</b></small></li>`
+            : `<li>화면 아래 <b>공유</b> 버튼 <span class="inst-ic">${shareIcon}</span> 누르기<br><small>안 보이면 <b>⋯</b> 를 먼저 누르세요</small></li>`}
+          <li>목록을 <b>맨 아래쪽까지</b> 내려서 <b>홈 화면에 추가</b> <span class="inst-ic">${plusIcon}</span><br><small>복사·인쇄 등이 있는 칸 아래에 있어요</small></li>
+          <li><b>웹 앱으로 열기</b>는 켜진 그대로 두고 오른쪽 위 <b>추가</b></li>
         </ol>
         <button class="btn btn-primary inst-go" id="instOk">확인했어요</button>`;
     }
@@ -122,6 +128,7 @@
   }
 
   async function start() {
+    if (!ENABLED && !/[?&]install=/.test(location.search)) return;
     if (!isMobile && !/[?&]install=/.test(location.search)) return;   // PC는 안 띄움
     if (ls.get(KEY_DONE) && !/[?&]install=/.test(location.search)) return;
     const t = Number(ls.get(KEY_LATER) || 0);
