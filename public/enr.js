@@ -1,6 +1,6 @@
 /* ===== 보이스ENR 명단 작성 (나이트용) =====
  * 병실 명단 사진 → 폰 브라우저 안에서 글자 인식(Tesseract.js) → 확인·수정 → A4 가로 바코드 시트 인쇄
- * 사진과 번호는 서버로 보내지 않는다. 이름은 앞 두 글자만 남기고 가린다(이영순 → 이영O).
+ * 사진과 번호는 서버로 보내지 않는다. (인식 개선용으로 고친·헷갈린 숫자 '한 글자' 이미지만 보내고, 서버는 하루 한 번 학습 후 지운다.) 이름은 앞 두 글자만 남기고 가린다(이영순 → 이영O).
  */
 (function () {
   'use strict';
@@ -43,7 +43,7 @@
     host.innerHTML = `
       <div class="card step-card enr-card">
         <h2 class="step-h">명단 사진</h2>
-        <p class="step-desc">병실 명단을 찍거나 저장된 사진을 올려주세요. 사진과 번호는 서버로 보내지 않고 이 폰 안에서만 처리돼요.</p>
+        <p class="step-desc">병실 명단을 찍거나 저장된 사진을 올려주세요. 사진과 번호는 서버로 보내지 않고 이 폰 안에서만 처리돼요. (인식 개선을 위해 고친 숫자 한 글자 이미지만 잠깐 저장했다가 학습 후 지워요.)</p>
         <div class="enr-pick">
           <label class="enr-pick-btn">
             <input type="file" accept="image/*" capture="environment" id="enrCam" hidden>
@@ -229,7 +229,7 @@
       sheet.rows.push({ room: last ? last.room : '', num: '', name: '' }); renderReview();
     });
     host.querySelector('#enrRetake').addEventListener('click', () => { stage = 'pick'; render(); });
-    host.querySelector('#enrMake').addEventListener('click', () => { stage = 'sheet'; render(); });
+    host.querySelector('#enrMake').addEventListener('click', () => { try { sendDigitSamples(sheet.rows); } catch {} stage = 'sheet'; render(); });
   }
 
   // ---------- 바코드 시트 ----------
@@ -305,7 +305,7 @@
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
     const ps = pages();
     pageCanvases = ps.map((pg, i) => drawPage(pg, i, ps.length));
-    pdfBlob = null;
+    pdfBlob = null; imgFiles = null; imgFilesP = null;
   }
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); document.head.appendChild(s); });
@@ -326,19 +326,48 @@
   async function renderSheet() {
     host.innerHTML = `
       <div class="enr-sheet-imgs" id="enrImgs"><div class="enr-spinner"></div></div>
-      <p class="enr-note">A4 가로 PDF로 만들어져요. <b>공유</b>를 누르면 KNUH 앱 등으로 바로 보낼 수 있어요.</p>
+      <p class="enr-note">A4 가로로 만들어져요. <b>이미지 공유</b>를 누르고 KNUH 메신저를 고르면 바로 보낼 수 있어요. (받은 이미지를 A4 가로로 출력)</p>
       <div class="step-action enr-actions enr-actions-3">
         <button class="btn btn-ghost" id="enrEdit">수정</button>
         <button class="btn btn-ghost" id="enrSave">PDF 저장</button>
-        <button class="btn btn-primary" id="enrShare">공유</button>
+        <button class="btn btn-primary" id="enrShare">이미지 공유</button>
       </div>`;
     host.querySelector('#enrEdit').addEventListener('click', () => { stage = 'review'; render(); });
     host.querySelector('#enrSave').addEventListener('click', savePdf);
-    host.querySelector('#enrShare').addEventListener('click', sharePdf);
+    host.querySelector('#enrShare').addEventListener('click', shareImages);
     await buildPages();
     const box = document.getElementById('enrImgs');
     if (!box) return;
     box.innerHTML = pageCanvases.map(c => `<img src="${c.toDataURL('image/jpeg', 0.85)}" alt="바코드 시트 미리보기">`).join('');
+    prepareImages();   // 공유 버튼을 누르는 순간 바로 공유창이 뜨도록 미리 만들어 둔다
+  }
+
+  // ---------- 이미지(PNG) 공유: 메신저가 PDF는 못 받고 사진은 받는 경우용 ----------
+  // 원본 크기(300dpi A4 가로)로 보내야 바코드가 잘 찍힌다. 페이지마다 한 장.
+  let imgFiles = null, imgFilesP = null;
+  function prepareImages() {
+    if (imgFilesP) return imgFilesP;
+    const base = pdfName().replace(/\.pdf$/, '');
+    imgFilesP = Promise.all(pageCanvases.map((c, i) => new Promise(res => c.toBlob(b => res(
+      new File([b], pageCanvases.length > 1 ? `${base}_${i + 1}.png` : `${base}.png`, { type: 'image/png' })), 'image/png'))))
+      .then(fs => (imgFiles = fs));
+    return imgFilesP;
+  }
+  async function shareImages() {
+    try {
+      const files = imgFiles || await prepareImages();
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files });   // 제목·글 없이 파일만
+      } else {
+        // 공유를 못 하는 브라우저: 이미지를 내려받는다
+        files.forEach(f => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(f); a.download = f.name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        });
+      }
+    } catch (e) { if (e && e.name !== 'AbortError') alert(e.message || '공유하지 못했어요'); }
   }
   async function savePdf() {
     try {
@@ -584,7 +613,7 @@
       await verifyNumbers(res.rows, canvas, res);
       res.team = pickTeam(res.rows);
       res.rows = alignTemplate(res.rows, res.team);
-      res.rows = res.rows.map(({ room, num, name, unsure, roomUnsure, crop }) => ({ room, num, name, unsure: !!(unsure || roomUnsure), roomUnsure: !!roomUnsure, crop }));
+      res.rows = res.rows.map(({ room, num, name, unsure, roomUnsure, crop, read, dis, vecs }) => ({ room, num, name, unsure: !!(unsure || roomUnsure), roomUnsure: !!roomUnsure, crop, read, dis, vecs }));
       sheet = { date: res.date || new Date().toISOString().slice(0, 10), rows: res.rows };
       stage = 'review'; render();
     } catch (e) {
@@ -626,16 +655,98 @@
   }
   function vote(orig, reads) {
     const same = reads.filter(v => v.length === orig.length);
-    if (!same.length) return { v: orig, unsure: reads.length > 0 };
+    if (!same.length) return { v: orig, unsure: reads.length > 0, dis: [] };
     const all = [orig, ...same];
-    let out = '', unsure = same.length < reads.length;
+    let out = '', unsure = same.length < reads.length; const dis = [];
     for (let i = 0; i < orig.length; i++) {
-      const cnt = {}; all.forEach(v => { cnt[v[i]] = (cnt[v[i]] || 0) + 1; });
+      const cnt = {}; all.forEach(v => { if (v[i] !== '?') cnt[v[i]] = (cnt[v[i]] || 0) + 1; });
       const top = Object.entries(cnt).sort((p, q) => q[1] - p[1]);
-      if (top.length > 1) unsure = true;
+      if (top.length > 1) { unsure = true; dis.push(i); }
       out += (top.length > 1 && top[0][1] === top[1][1]) ? orig[i] : top[0][0];
     }
-    return { v: out, unsure };
+    return { v: out, unsure, dis };
+  }
+
+  // ---------- 숫자 판별기 (서버가 하루 한 번 학습한 작은 가중치) ----------
+  // 번호 칸을 숫자 한 글자씩 16x24 흑백으로 잘라 쓴다. 고친 숫자 한 글자만 서버로 보낸다.
+  const DW = 16, DH = 24;
+  let digitModel; // undefined: 아직 안 받음, null: 없음
+  async function loadDigitModel() {
+    if (digitModel !== undefined) return digitModel;
+    try {
+      const r = await fetch('/api/enr/digit-model');
+      digitModel = r.status === 200 ? await r.json() : null;
+    } catch { digitModel = null; }
+    return digitModel;
+  }
+  function digitVecs(c, n) {                // 번호 이미지 → n개 숫자 벡터
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const { width: w, height: h } = c; const a = g.getImageData(0, 0, w, h).data;
+    const lum = new Float32Array(w * h); let sum = 0;
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) { lum[i] = (a[p] + a[p + 1] + a[p + 2]) / 3; sum += lum[i]; }
+    const thr = sum / (w * h) * 0.72;
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (lum[y * w + x] < thr) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 - x0 < n * 3 || y1 - y0 < 6) return null;
+    const cw = (x1 - x0 + 1) / n, out = [];
+    // 숫자 사이 경계: 예상 위치 근처에서 잉크가 가장 적은 세로줄
+    const col = new Float32Array(w);
+    for (let x = x0; x <= x1; x++) { let s = 0; for (let y = y0; y <= y1; y++) s += Math.max(0, thr - lum[y * w + x]); col[x] = s; }
+    const cuts = [x0];
+    for (let k = 1; k < n; k++) {
+      const e = Math.round(x0 + k * cw), r = Math.max(1, Math.round(cw * 0.3));
+      let bx = e, bv = Infinity;
+      for (let x = Math.max(cuts[k - 1] + 2, e - r); x <= Math.min(x1 - 1, e + r); x++) { const v = col[x] + Math.abs(x - e) * 0.01; if (v < bv) { bv = v; bx = x; } }
+      cuts.push(bx);
+    }
+    cuts.push(x1 + 1);
+    const t = document.createElement('canvas'); t.width = DW; t.height = DH;
+    const tg = t.getContext('2d', { willReadFrequently: true });
+    tg.imageSmoothingEnabled = true; tg.imageSmoothingQuality = 'high';
+    for (let k = 0; k < n; k++) {
+      // 칸 안에서 잉크가 있는 가로 범위로 좁히고, 비율을 지켜 가운데에 놓는다
+      let a0 = cuts[k + 1], a1 = cuts[k] - 1;
+      for (let x = cuts[k]; x < cuts[k + 1]; x++) if (col[x] > 0) { if (x < a0) a0 = x; if (x > a1) a1 = x; }
+      if (a1 < a0) { a0 = cuts[k]; a1 = cuts[k + 1] - 1; }
+      const sw = a1 - a0 + 1, sh = y1 - y0 + 1, sc = Math.min(DW / sw, DH / sh);
+      const dw = sw * sc, dh = sh * sc;
+      tg.fillStyle = '#fff'; tg.fillRect(0, 0, DW, DH);
+      tg.drawImage(c, a0, y0, sw, sh, (DW - dw) / 2, (DH - dh) / 2, dw, dh);
+      const d = tg.getImageData(0, 0, DW, DH).data, v = new Uint8Array(DW * DH);
+      let lo = 255, hi = 0;
+      for (let i = 0; i < DW * DH; i++) { const L = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; if (L < lo) lo = L; if (L > hi) hi = L; }
+      const rg = Math.max(1, hi - lo);
+      for (let i = 0; i < DW * DH; i++) v[i] = Math.round(255 - ((d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3 - lo) / rg * 255); // 잉크=밝게
+      out.push(v);
+    }
+    return out;
+  }
+  function classify(m, v) {
+    const z = new Array(10).fill(0);
+    for (let k = 0; k < 10; k++) { const w = m.w[k]; let s = w[DW * DH]; for (let i = 0; i < DW * DH; i++) s += w[i] * v[i] / 255; z[k] = s; }
+    const mx = Math.max(...z); const e = z.map(x => Math.exp(x - mx)); const sm = e.reduce((p, q) => p + q, 0);
+    const p = e.map(x => x / sm); const d = p.indexOf(Math.max(...p));
+    return { d, p: p[d] };
+  }
+  const b64 = v => { let s = ''; for (let i = 0; i < v.length; i++) s += String.fromCharCode(v[i]); return btoa(s); };
+  // 바코드 만들기를 누를 때: 앱이 읽은 것과 최종 숫자가 다른 자리, 앱이 헷갈렸던 자리만 보낸다
+  function sendDigitSamples(rows) {
+    const samples = [];
+    for (const r of rows) {
+      if (r.sent || !r.vecs || !r.read || !/^\d+$/.test(r.num) || r.num.length !== r.read.length || r.vecs.length !== r.num.length) continue;
+      const pos = new Set(r.dis || []);
+      for (let i = 0; i < r.num.length; i++) if (r.num[i] !== r.read[i]) pos.add(i);
+      for (const i of pos) samples.push({ y: r.num[i], r: r.read[i], p: b64(r.vecs[i]) });
+      r.sent = true;
+    }
+    if (!samples.length) return;
+    let emp = '';
+    try { emp = (JSON.parse(localStorage.getItem('knuh.user.v1') || '{}') || {}).employee_id || ''; } catch {}
+    if (!emp) return;
+    fetch('/api/enr/digits', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Employee-Id': emp },
+      body: JSON.stringify({ samples: samples.slice(0, 40) }) }).catch(() => {});
   }
   async function verifyNumbers(rows, canvas, info) {
     const photo = canvas.photo; if (!photo) return;
@@ -644,14 +755,20 @@
     setProgress('등록번호 한 번 더 확인 중…', 0.9);
     if (!digitWorker) digitWorker = await window.Tesseract.createWorker('eng', 1);
     await digitWorker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+    const model = await loadDigitModel();
     for (const r of todo) {
       const reads = [];
       for (const [h, gm] of [[72, 1], [96, 1.6]]) {
         const t = (await digitWorker.recognize(stretch(numCrop(photo, r, h), gm))).data.text || '';
         const d = t.replace(/\D/g, ''); if (d) reads.push(d);
       }
+      r.vecs = digitVecs(stretch(numCrop(photo, r, 48), 1), r.num.length);
+      // 학습된 판별기가 있으면 네 번째 표 (충분히 배운 숫자이고 확신할 때만)
+      if (model && r.vecs) {
+        reads.push(r.vecs.map(v => { const c = classify(model, v); return c.p > 0.97 && (model.counts[c.d] || 0) >= 30 ? String(c.d) : '?'; }).join(''));
+      }
       const res = vote(r.num, reads);
-      r.num = res.v; r.unsure = res.unsure;
+      r.num = res.v; r.unsure = res.unsure; r.read = res.v; r.dis = res.dis;
       r.crop = numCrop(photo, r, 44).toDataURL('image/jpeg', 0.8);
     }
     // 병실 칸을 못 읽은 줄은 병실 칸만 잘라 숫자로 다시 읽어 본다 (팀 칸 맞추기에 씀)
@@ -682,7 +799,7 @@
       return false;
     },
     reset() { stage = 'pick'; sheet = { date: '', rows: [] }; if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = null; photoBlob = null; },
-    _maskName: maskName,
+    _maskName: maskName, _digitVecs: (c, n) => digitVecs(c, n), _classify: (m, v) => classify(m, v),
     _parse: parse
   };
 })();

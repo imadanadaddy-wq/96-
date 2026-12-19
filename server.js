@@ -1555,6 +1555,9 @@ app.get('/guide', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'guide.html'));
 });
 
+// --- 보이스ENR 숫자 판별기 (고친 숫자 한 글자만 모아 하루 한 번 학습 후 삭제) ---
+require('./enr-digits').create(DB_PATH).register(app, requireUser, requireAdmin);
+
 app.listen(PORT, () => {
   console.log(`KNUH Meal Dashboard listening on :${PORT}`);
   console.log(`DB: ${DB_PATH}`);
